@@ -146,6 +146,36 @@ describe("askama", () => {
     );
   });
 
+  test("передаёт слот внешнего компонента во вложенный", () => {
+    expect(
+      code("<h2>{{ title }}</h2><Box><slot /></Box>", {
+        entry: false,
+        name: "Card",
+        templates: { "partials/Box": { params: [], hasSlot: true } },
+      }),
+    ).toBe(
+      '{% import "partials/Box.html" as partials_box %}{% macro render(title) %}{% let __slot_Card = caller %}<h2>{{ title }}</h2>{% call partials_box::render() %}{{ __slot_Card() }}{% endcall %}{% endmacro %}',
+    );
+  });
+
+  test("разные компоненты в цепочке передают слот под разными именами", () => {
+    const alias = (name: string) =>
+      code("<Box><slot /></Box>", { entry: false, name }).match(
+        /{% let (\w+) = caller %}/,
+      )?.[1];
+    expect(alias("cards/Item")).not.toBe(alias("cards_Item"));
+  });
+
+  test("сохраняет внешний слот один раз и не затеняет данные шаблона", () => {
+    const result = code(
+      '<Box><AppItem v-for="item in items"><template v-if="item.value != null"><slot /></template></AppItem><slot /></Box>{{ __slot_Card }}',
+      { entry: false, name: "Card" },
+    );
+    expect(result).toContain("{% macro render(__slot_Card, items) %}");
+    expect(result.match(/{% let __slot_Card_ = caller %}/g)).toHaveLength(1);
+    expect(result.match(/{{ __slot_Card_\(\) }}/g)).toHaveLength(2);
+  });
+
   test("запрещает слот на странице", () => {
     expect(messages("<div><slot /></div>")).toEqual([
       "слот поддерживается только в компоненте: страницу и фрагмент сервер рендерит целиком",

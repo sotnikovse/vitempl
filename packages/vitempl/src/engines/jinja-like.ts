@@ -70,6 +70,8 @@ export interface JinjaDialect {
 }
 
 interface Scope {
+  /** Внутри блока call имя caller уже не указывает на слот внешнего макроса */
+  inCall?: boolean;
   /** Переменные v-for и связанные значения, видимые в текущем месте */
   locals: ReadonlySet<string>;
   /** Связанные условием значения: путь к данным → имя переменной */
@@ -132,6 +134,7 @@ export function generateJinjaLike(
   /** Подключённые компоненты: имя шаблона → имя, под которым он импортирован */
   const imports = new Map<string, string>();
   let hasSlot = false;
+  let outerCaller: string | undefined;
 
   const error = (message: string, loc: SourceLocation) => {
     errors.push({
@@ -276,7 +279,7 @@ export function generateJinjaLike(
     if (!source) {
       return "";
     }
-    const inner: Scope = { locals, aliases: scope.aliases };
+    const inner: Scope = { ...scope, locals };
     const counter = index
       ? `{% ${dialect.assign} ${index} = loop.index0 %}`
       : "";
@@ -297,7 +300,7 @@ export function generateJinjaLike(
       case ElementTypes.COMPONENT:
         return component(node, scope);
       case ElementTypes.SLOT:
-        return slot(node);
+        return slot(node, scope);
     }
   }
 
@@ -561,7 +564,7 @@ export function generateJinjaLike(
       }
     }
     // содержимое слота остаётся в контексте вызывающего шаблона
-    const body = children(content, scope);
+    const body = children(content, { ...scope, inCall: true });
 
     const info = templates.get(template);
     // компонент получает только то, что использует: лишние props шаблонизатор не примет
@@ -591,7 +594,7 @@ export function generateJinjaLike(
     return `{{ ${call} }}`;
   }
 
-  function slot(node: ElementNode): string {
+  function slot(node: ElementNode, scope: Scope): string {
     const isDefault = node.props.every(
       (prop) =>
         prop.type === NodeTypes.ATTRIBUTE &&
@@ -614,7 +617,24 @@ export function generateJinjaLike(
       );
     }
     hasSlot = true;
-    return "{{ caller() }}";
+    if (!scope.inCall) {
+      return "{{ caller() }}";
+    }
+    if (!outerCaller) {
+      // В цепочке макросов askama одноимённые ссылки на caller затеняют друг друга.
+      // Кодируем путь целиком, чтобы различать, например, cards/Item и cards_Item.
+      const id = context.name.replace(
+        /[^a-zA-Z0-9]/gu,
+        (c) => `_${c.codePointAt(0)}_`,
+      );
+      // Не затеняем props и локальные переменные, в том числе объявленные ниже.
+      let alias = `__slot_${id}`;
+      while (nodes.some((child) => child.loc.source.includes(alias))) {
+        alias += "_";
+      }
+      outerCaller = alias;
+    }
+    return `{{ ${outerCaller}() }}`;
   }
 
   /** Область видимости внутри ветки условия: связанное значение видно как переменная */
@@ -624,6 +644,7 @@ export function generateJinjaLike(
     }
     const { path, alias } = condition.binding;
     return {
+      ...scope,
       locals: new Set([...scope.locals, alias]),
       aliases: new Map([...scope.aliases, [path, alias]]),
     };
@@ -829,9 +850,12 @@ export function generateJinjaLike(
         `{% import "${template}${dialect.extension}" as ${alias} %}`,
     )
     .join("");
+  const capture = outerCaller
+    ? `{% ${dialect.assign} ${outerCaller} = caller %}`
+    : "";
   const body = entry
     ? code
-    : `{% macro ${MACRO}(${info.params.join(", ")}) %}${code}{% endmacro %}`;
+    : `{% macro ${MACRO}(${info.params.join(", ")}) %}${capture}${code}{% endmacro %}`;
   return { code: header + body, errors, info };
 }
 
