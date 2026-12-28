@@ -74,6 +74,12 @@ describe("jinja", () => {
     );
   });
 
+  test("передаёт слот внешнего компонента во вложенный", () => {
+    expect(code("<Box><slot /></Box>", { entry: false, name: "Card" })).toBe(
+      '{% import "partials/Box.html" as partials_box %}{% macro render() %}{% set __slot_Card = caller %}{% call partials_box.render() %}{{ __slot_Card() }}{% endcall %}{% endmacro %}',
+    );
+  });
+
   test("передаёт null и undefined в props как пустое значение", () => {
     const templates = {
       "partials/Box": { params: ["error", "hint"], hasSlot: false },
