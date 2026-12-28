@@ -1,3 +1,12 @@
+## <small>[0.2.1](https://github.com/sotnikovse/vitempl/compare/v0.2.0...v0.2.1) (2026-12-28)</small>
+### Bug Fixes
+
+* **vitempl:** preserve forwarded slots in nested macro calls ([#36](https://github.com/sotnikovse/vitempl/issues/36)) ([91be8a6](https://github.com/sotnikovse/vitempl/commit/91be8a639a0c17675a719b669d6b3204744e14eb))
+
+### Miscellaneous Chores
+
+* upgrade dependencies and PR Agent ([#35](https://github.com/sotnikovse/vitempl/issues/35)) ([21949e9](https://github.com/sotnikovse/vitempl/commit/21949e9684ea68d19a8ffda3dc70b6264a83eeb1))
+
 ## [0.2.0](https://github.com/sotnikovse/vitempl/compare/v0.1.4...v0.2.0) (2026-11-06)
 ### Features
 
